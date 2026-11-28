@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Рождественская раскраска | Указатели</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', 'Comic Neue', 'Comic Sans MS', sans-serif;
+            background: #b48a62;
+            background-image: radial-gradient(circle at 10% 20%, rgba(218, 178, 115, 0.08) 0%, rgba(0,0,0,0) 50%);
+            min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 20px;
+        }
+        .app-container {
+            max-width: 900px; width: 100%; background: #fff6e8; border-radius: 48px;
+            box-shadow: 0 20px 35px rgba(100, 70, 30, 0.15); padding: 30px 30px 40px; border: 1px solid #f0dbb4; text-align: center;
+        }
+        .header { margin-bottom: 20px; }
+        .header .studio-link { display: inline-block; font-size: 1rem; color: #4A90D9; text-decoration: none; font-weight: 500; border-bottom: 1px solid #4A90D9; padding-bottom: 2px; }
+        .header h1 { font-size: 2rem; color: #4a3520; margin-top: 8px; margin-bottom: 4px; }
+        .header .subtitle { font-size: 1rem; color: #7a5a3a; font-weight: 300; }
+        
+        .palette {
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 20px 0;
+            padding: 15px; background: #ffffff; border-radius: 20px; border: 1px solid #e6dacb;
+        }
+        .color-swatch-wrapper { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+        .color-swatch {
+            width: 38px; height: 38px; border-radius: 50%; cursor: pointer; border: 3px solid transparent;
+            transition: transform 0.15s; box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+        }
+        .color-swatch.active { border-color: #b48a62; transform: scale(1.15); }
+        .color-number { font-size: 0.75rem; font-weight: 700; color: #4a3520; line-height: 1; }
+
+        .canvas-wrapper {
+            background: #ffffff; border-radius: 20px; padding: 15px; border: 1px solid #e6dacb;
+            margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); display: flex; justify-content: center; align-items: center; min-height: 400px;
+        }
+        canvas { max-width: 100%; height: auto; border-radius: 12px; cursor: crosshair; touch-action: none; background: #fff; }
+        
+        .controls { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        button {
+            background: #b48a62; color: white; border: none; padding: 12px 28px; border-radius: 40px;
+            font-size: 1rem; font-weight: 600; cursor: pointer; transition: 0.2s; min-width: 160px;
+        }
+        button:hover { background: #9a704a; transform: translateY(-2px); }
+        button.secondary { background: #e6dacb; color: #4a3520; }
+        
+        .footer { margin-top: 25px; border-top: 1px solid #e6dacb; padding-top: 20px; text-align: center; }
+        .footer .studio-link { color: #4A90D9; text-decoration: none; font-weight: 500; font-size: 0.95rem; border-bottom: 1px solid #4A90D9; }
+        .error-box { display: none; background: #ffcdd2; color: #b71c1c; padding: 15px; border-radius: 12px; margin-bottom: 15px; font-weight: bold; }
+        .error-box.show { display: block; }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <div class="header">
+            <a href="https://vk.com/ykazateli_of_christ" target="_blank" class="studio-link">🕯️ Библейская студия анимации «Указатели»</a>
+            <h1>🎄 Рождественская раскраска</h1>
+            <p class="subtitle">Выбери цвет и раскрась историю Рождества</p>
+        </div>
+
+        <div class="error-box" id="errorBox">
+            ❌ Не удалось загрузить картинку! Проверьте, что файл называется <b>rozdestvo.jpg</b> и лежит в той же папке, что и index.html.
+        </div>
+
+        <div class="palette" id="palette"></div>
+
+        <div class="canvas-wrapper">
+            <canvas id="coloringCanvas"></canvas>
+        </div>
+
+        <div class="controls">
+            <button class="secondary" onclick="resetCanvas()">🔄 Сбросить</button>
+            <button onclick="downloadImage()">💾 Скачать</button>
+        </div>
+        
+        <div class="footer">
+            <a href="https://vk.com/ykazateli_of_christ" target="_blank" class="studio-link">🕯️ Раскрашивайте вместе с «Указателями»</a>
+        </div>
+    </div>
+
+    <script>
+        const IMAGE_SRC = "rozdestvo.jpg";
+        const COLORS = ["#F5D0B0","#C68642","#FFFFFF","#FDD835","#D4A017","#8D6E63","#9E9E9E","#4A148C","#1E88E5","#43A047","#E53935","#000000"];
+
+        let selectedColor = COLORS[0];
+        let canvas, ctx, originalImageData = null;
+
+        function renderPalette() {
+            const palette = document.getElementById('palette');
+            palette.innerHTML = '';
+            COLORS.forEach((color, index) => {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'color-swatch-wrapper';
+                const swatch = document.createElement('div');
+                swatch.className = 'color-swatch' + (index === 0 ? ' active' : '');
+                swatch.style.background = color;
+                swatch.onclick = () => {
+                    selectedColor = color;
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('active'));
+                    swatch.classList.add('active');
+                };
+                const num = document.createElement('span');
+                num.className = 'color-number';
+                num.textContent = index + 1;
+                wrapper.appendChild(swatch); wrapper.appendChild(num); palette.appendChild(wrapper);
+            });
+        }
+
+        function init() {
+            renderPalette();
+            canvas = document.getElementById('coloringCanvas');
+            ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+            const img = new Image();
+            img.onload = function() {
+                canvas.width = img.width;
+                canvas.height = img.height;
+                ctx.drawImage(img, 0, 0);
+                originalImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            };
+            img.onerror = function() {
+                document.getElementById('errorBox').classList.add('show');
+            };
+            img.src = IMAGE_SRC;
+        }
+
+        // ============ УЛУЧШЕННАЯ ЗАЛИВКА ============
+        function floodFill(startX, startY, fillColor) {
+            if (!originalImageData) return;
+            
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const data = imageData.data;
+            const width = canvas.width;
+            const height = canvas.height;
+            
+            const hex = fillColor.replace('#', '');
+            const fillR = parseInt(hex.substring(0, 2), 16);
+            const fillG = parseInt(hex.substring(2, 4), 16);
+            const fillB = parseInt(hex.substring(4, 6), 16);
+
+            const startPos = (startY * width + startX) * 4;
+            const startR = data[startPos], startG = data[startPos+1], startB = data[startPos+2];
+
+            // Если кликнули на чёрный контур (темнее 70) — не заливаем
+            if (startR < 70 && startG < 70 && startB < 70) return;
+
+            const stack = [[startX, startY]];
+            // Допуск 80 помогает закрашивать сероватые пиксели вокруг линий
+            const tolerance = 80; 
+
+            while (stack.length > 0) {
+                const [x, y] = stack.pop();
+                if (x < 0 || x >= width || y < 0 || y >= height) continue;
+                
+                const pos = (y * width + x) * 4;
+                const r = data[pos], g = data[pos+1], b = data[pos+2];
+
+                // Проверяем, похож ли цвет на стартовый
+                if (Math.abs(r - startR) > tolerance || Math.abs(g - startG) > tolerance || Math.abs(b - startB) > tolerance) continue;
+                
+                // Проверяем, не закрашен ли уже
+                if (r === fillR && g === fillG && b === fillB) continue;
+
+                // Заливаем
+                data[pos] = fillR; 
+                data[pos+1] = fillG; 
+                data[pos+2] = fillB; 
+                data[pos+3] = 255;
+                
+                stack.push([x+1, y], [x-1, y], [x, y+1], [x, y-1]);
+            }
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function handleCanvasClick(e) {
+            if (!originalImageData) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            
+            const x = Math.floor((clientX - rect.left) * scaleX);
+            const y = Math.floor((clientY - rect.top) * scaleY);
+            
+            if (x >= 0 && x < canvas.width && y >= 0 && y < canvas.height) {
+                floodFill(x, y, selectedColor);
+            }
+        }
+
+        function resetCanvas() { if (originalImageData) ctx.putImageData(originalImageData, 0, 0); }
+        function downloadImage() { const link = document.createElement('a'); link.download = 'raskraska.png'; link.href = canvas.toDataURL(); link.click(); }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            init();
+            canvas.addEventListener('click', handleCanvasClick);
+            canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleCanvasClick(e); }, { passive: false });
+        });
+    </script>
+</body>
+</html>
